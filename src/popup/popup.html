@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>VideotoObsidian</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="logo">
+      <img src="../../icons/icon128.png" width="24" height="24" class="logo-icon" alt="VideotoObsidian Logo">
+      <span>VideotoObsidian</span>
+    </div>
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <label class="toggle-sm" title="Toggle Extension">
+        <input type="checkbox" id="extensionToggle" class="hidden-cb" checked>
+        <div class="slider-sm"></div>
+      </label>
+      <button id="settingsBtn" class="icon-btn" title="Settings" style="color: white; display: flex; align-items: center; justify-content: center;">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-target="tab-notes">
+      <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+      Notes
+    </button>
+    <button class="tab-btn" data-target="tab-capture">
+      <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>
+      Capture
+    </button>
+  </nav>
+
+  <main>
+    <!-- Notes Tab -->
+    <section id="tab-notes" class="active">
+      <div class="search-bar">
+        <span class="search-icon"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg></span>
+        <input type="text" id="searchInput" placeholder="Search notes...">
+      </div>
+      
+      <div class="filters">
+        <button class="filter-pill active" data-filter="All">All</button>
+        <button class="filter-pill" data-filter="YouTube">YouTube</button>
+        <button class="filter-pill" data-filter="Udemy">Udemy</button>
+        <button class="filter-pill" data-filter="Coursera">Coursera</button>
+        <button class="filter-pill" data-filter="Other">Other</button>
+      </div>
+
+      <div id="notesList" class="notes-list">
+        <!-- Note cards injected here -->
+      </div>
+      
+      <div id="emptyState" class="empty-state" style="display:none;">
+        <div class="ghost-icon">
+          <svg class="icon" style="width:32px; height:32px; stroke:var(--text-muted);" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="9" x2="15" y2="15"></line><line x1="15" y1="9" x2="9" y2="15"></line></svg>
+        </div>
+        <p>No results found</p>
+      </div>
+    </section>
+
+    <!-- Capture Tab -->
+    <section id="tab-capture">
+      <div class="capture-context">
+        <div class="platform-badge" id="ctxPlatform">Unknown Platform</div>
+        <h3 id="ctxTitle" class="truncate-2">Loading context...</h3>
+      </div>
+
+      <div id="errorDisplay" style="display:none; color: var(--accent-danger); font-size: 12px; margin-bottom: 12px; text-align: center; padding: 8px; border: 1px dashed var(--accent-danger); border-radius: var(--radius-sm);"></div>
+
+      <button id="generateBtn" class="big-generate-btn">
+        <span class="btn-text">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          Generate Notes
+        </span>
+        <div class="spinner" style="display:none;"></div>
+      </button>
+
+      <div id="progressContainer" class="progress-container" style="display:none;">
+        <div class="progress-label">Generating notes...</div>
+        <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
+        <div id="progressText" class="progress-text">Waiting for stream...</div>
+      </div>
+
+      <div class="action-grid">
+        <button class="action-btn" id="capScreenshot">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          Screenshot
+        </button>
+        <button class="action-btn" id="capSnip">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"></circle><circle cx="6" cy="18" r="3"></circle><line x1="20" y1="4" x2="8.12" y2="15.88"></line><line x1="14.47" y1="14.48" x2="20" y2="20"></line><line x1="8.12" y1="8.12" x2="12" y2="12"></line></svg>
+          Snip
+        </button>
+        <button class="action-btn" id="capSplit">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7m0-18H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7m0-18v18"></path></svg>
+          Split View
+        </button>
+        <button class="action-btn" id="capFocus">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
+          Focus Mode
+        </button>
+      </div>
+
+      <div class="quick-settings">
+        <div class="setting-row">
+          <label>Language</label>
+          <select id="quickLanguage">
+            <option value="English">English</option>
+            <option value="Chinese (Simplified)">Chinese (Simplified)</option>
+            <option value="Chinese (Traditional)">Chinese (Traditional)</option>
+            <option value="Japanese">Japanese</option>
+            <option value="Korean">Korean</option>
+            <option value="Spanish">Spanish</option>
+            <option value="French">French</option>
+            <option value="German">German</option>
+            <option value="Portuguese">Portuguese</option>
+            <option value="Italian">Italian</option>
+            <option value="Hindi">Hindi</option>
+            <option value="Arabic">Arabic</option>
+            <option value="Russian">Russian</option>
+            <option value="Dutch">Dutch</option>
+            <option value="Polish">Polish</option>
+          </select>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="popup.js"></script>
+</body>
+</html>

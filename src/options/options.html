@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>VideotoObsidian Options</title>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono&family=DM+Sans:wght@400;500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <div class="container">
+    <aside class="sidebar">
+      <div class="logo">
+        <img src="../../icons/icon128.png" width="32" height="32" class="logo-icon" alt="VideotoObsidian Logo">
+        <span>VideotoObsidian</span>
+      </div>
+      <nav>
+        <button class="nav-btn active" data-target="api">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"></path></svg>
+          API & Auth
+        </button>
+        <button class="nav-btn" data-target="vault">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+          Obsidian Vault
+        </button>
+        <button class="nav-btn" data-target="ai">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
+          AI Settings
+        </button>
+        <button class="nav-btn" data-target="hotkeys">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"></path></svg>
+          Hotkeys
+        </button>
+        <button class="nav-btn" data-target="appearance">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"></circle><circle cx="17.5" cy="10.5" r=".5"></circle><circle cx="8.5" cy="7.5" r=".5"></circle><circle cx="6.5" cy="12.5" r=".5"></circle><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"></path></svg>
+          Appearance
+        </button>
+        <button class="nav-btn" data-target="stats">
+          <svg class="icon" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"></path></svg>
+          Usage Stats
+        </button>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <!-- API Section -->
+      <section id="api" class="active">
+        <h2>API & Authentication</h2>
+        <div class="card">
+          <label>AI Provider</label>
+          <select id="aiProvider" style="margin-bottom: 16px;">
+            <option value="Anthropic">Anthropic (Claude)</option>
+            <option value="Gemini">Google Gemini</option>
+            <option value="OpenAI">OpenAI (ChatGPT)</option>
+            <option value="Ollama">Ollama (Cloud)</option>
+            <option value="Custom">Custom (OpenAI Compatible)</option>
+          </select>
+          
+          <div id="ollamaSettings" style="display: none; padding: 12px; background: var(--surface-raised); border: 1px dashed var(--border); border-radius: var(--radius-std); margin-bottom: 16px;">
+            <label>Ollama Model Name</label>
+            <input type="text" id="ollamaModel" placeholder="e.g. gpt-oss:120b">
+          </div>
+
+          <div id="customSettings" style="display: none; padding: 12px; background: var(--surface-raised); border: 1px dashed var(--border); border-radius: var(--radius-std); margin-bottom: 16px;">
+            <label>Custom Endpoint URL</label>
+            <input type="text" id="customEndpoint" placeholder="e.g. http://localhost:11434/v1/chat/completions">
+            <label>Custom Model Name</label>
+            <input type="text" id="customModel" placeholder="e.g. llama3">
+          </div>
+          
+          <label>API Key</label>
+          <div class="input-group">
+            <input type="password" id="apiKey" placeholder="sk-ant-...">
+            <button id="toggleApiKey" class="icon-btn">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            </button>
+          </div>
+          <p class="hint">Your key is stored securely in Chrome's synced storage.</p>
+          <div class="actions">
+            <button id="testApiBtn" class="primary-btn">Test Connection</button>
+            <span id="apiStatus"></span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Vault Section -->
+      <section id="vault">
+        <h2>Obsidian Vault</h2>
+        <div class="card">
+          <label>Vault Path</label>
+          <input type="text" id="vaultPath" placeholder="/Users/name/ObsidianVault">
+          <p class="hint">Ensure your Chrome download folder matches this path.</p>
+          
+          <label>Default Folder</label>
+          <input type="text" id="defaultFolder" placeholder="VideoNotes">
+          
+          <div class="toggle-group">
+            <label class="toggle">
+              <input type="checkbox" id="autoPlatform">
+              <span class="slider"></span>
+            </label>
+            <span>Auto-organize by platform (e.g. /YouTube)</span>
+          </div>
+          
+          <div class="toggle-group">
+            <label class="toggle">
+              <input type="checkbox" id="autoDate">
+              <span class="slider"></span>
+            </label>
+            <span>Auto-organize by date (e.g. /2025/01)</span>
+          </div>
+          
+          <div class="preview-path">
+            Preview: <span id="pathPreview">~/ObsidianVault/VideoNotes/YouTube/2025/01/Video Title.md</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI Settings Section -->
+      <section id="ai">
+        <h2>AI Settings</h2>
+        <div class="card">
+          <label>Note Language</label>
+          <select id="noteLanguage">
+            <option value="English">English</option>
+            <option value="Chinese (Simplified)">Chinese (Simplified)</option>
+            <option value="Chinese (Traditional)">Chinese (Traditional)</option>
+            <option value="Japanese">Japanese</option>
+            <option value="Korean">Korean</option>
+            <option value="Spanish">Spanish</option>
+            <option value="French">French</option>
+            <option value="German">German</option>
+            <option value="Portuguese">Portuguese</option>
+            <option value="Italian">Italian</option>
+            <option value="Hindi">Hindi</option>
+            <option value="Arabic">Arabic</option>
+            <option value="Russian">Russian</option>
+            <option value="Dutch">Dutch</option>
+            <option value="Polish">Polish</option>
+          </select>
+
+          <label>Note Detail Level</label>
+          <div class="radio-group">
+            <label><input type="radio" name="detailLevel" value="Concise"> Concise</label>
+            <label><input type="radio" name="detailLevel" value="Standard" checked> Standard</label>
+            <label><input type="radio" name="detailLevel" value="Comprehensive"> Comprehensive</label>
+          </div>
+
+          <div class="toggle-group">
+            <label class="toggle">
+              <input type="checkbox" id="autoGenerate">
+              <span class="slider"></span>
+            </label>
+            <span>Auto-generate notes every</span>
+            <select id="autoInterval" style="width:80px; margin-left:8px;">
+              <option value="5">5</option>
+              <option value="10">10</option>
+              <option value="15">15</option>
+              <option value="30">30</option>
+            </select>
+            <span>mins</span>
+          </div>
+
+          <div class="toggle-group">
+            <label class="toggle">
+              <input type="checkbox" id="includeScreenshots" checked>
+              <span class="slider"></span>
+            </label>
+            <span>Include screenshots in notes</span>
+          </div>
+
+          <div class="toggle-group">
+            <label class="toggle">
+              <input type="checkbox" id="includeTimestamps" checked>
+              <span class="slider"></span>
+            </label>
+            <span>Include clickable timestamp links</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Hotkeys Section -->
+      <section id="hotkeys">
+        <h2>Hotkeys</h2>
+        <div class="card">
+          <table class="hotkey-table">
+            <tr><td>Generate Notes</td><td>Alt+N</td></tr>
+            <tr><td>Take Screenshot</td><td>Alt+S</td></tr>
+            <tr><td>Snip Tool</td><td>Alt+X</td></tr>
+            <tr><td>Focus Mode</td><td>Alt+P</td></tr>
+            <tr><td>Split View</td><td>Alt+V</td></tr>
+            <tr><td>Rewind 10s</td><td>Alt+[</td></tr>
+            <tr><td>Forward 10s</td><td>Alt+]</td></tr>
+          </table>
+          <p class="hint" style="margin-top:16px;">Currently, hotkeys are hardcoded in the content script. Rebinding will be added in a future update.</p>
+        </div>
+      </section>
+
+      <!-- Appearance Section -->
+      <section id="appearance">
+        <h2>Appearance</h2>
+        <div class="card">
+          <label>Sidebar Width (px): <span id="sidebarWidthVal">420</span></label>
+          <input type="range" id="sidebarWidth" min="320" max="600" value="420" style="width:100%">
+          
+          <label style="margin-top:24px;">Toast Duration</label>
+          <select id="toastDuration">
+            <option value="2000">2 Seconds</option>
+            <option value="3000" selected>3 Seconds</option>
+            <option value="5000">5 Seconds</option>
+          </select>
+        </div>
+      </section>
+
+      <!-- Stats Section -->
+      <section id="stats">
+        <h2>Usage Stats</h2>
+        <div class="card">
+          <div class="stats-grid">
+            <div class="stat-box">
+              <div class="stat-num" id="statNotes">0</div>
+              <div class="stat-label">Notes Generated</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="statScreenshots">0</div>
+              <div class="stat-label">Screenshots Taken</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" id="statWords">0</div>
+              <div class="stat-label">Words Captured</div>
+            </div>
+          </div>
+          
+          <h3 class="chart-title">Weekly Activity</h3>
+          <div class="chart-container">
+            <div class="bar" style="height: 40%;" title="Mon: 4 Notes"></div>
+            <div class="bar" style="height: 70%;" title="Tue: 7 Notes"></div>
+            <div class="bar" style="height: 30%;" title="Wed: 3 Notes"></div>
+            <div class="bar active" style="height: 90%;" title="Thu: 9 Notes"></div>
+            <div class="bar" style="height: 20%;" title="Fri: 2 Notes"></div>
+            <div class="bar" style="height: 50%;" title="Sat: 5 Notes"></div>
+            <div class="bar" style="height: 10%;" title="Sun: 1 Note"></div>
+          </div>
+          <div class="chart-labels">
+            <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
+          </div>
+          
+          <div class="actions" style="margin-top:32px;">
+            <button id="exportDataBtn" class="secondary-btn">Export All Data (JSON)</button>
+            <button id="deleteDataBtn" class="danger-btn">Delete All Data</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script src="options.js"></script>
+</body>
+</html>

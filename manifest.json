@@ -1,0 +1,49 @@
+{
+  "manifest_version": 3,
+  "name": "VideotoObsidian",
+  "version": "1.0.0",
+  "description": "AI-powered video note generation with Obsidian vault integration",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "downloads",
+    "tabs",
+    "alarms",
+    "contextMenus",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.udemy.com/*",
+    "*://*.coursera.org/*",
+    "https://api.anthropic.com/*",
+    "<all_urls>"
+  ],
+  "action": {
+    "default_popup": "src/popup/popup.html",
+    "default_title": "VideotoObsidian"
+  },
+  "options_page": "src/options/options.html",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/sidebar/sidebar.html", "src/sidebar/sidebar.js", "src/sidebar/sidebar.css"],
+      "matches": ["*://*/*"]
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}
