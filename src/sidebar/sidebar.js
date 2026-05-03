@@ -263,20 +263,39 @@ duration: ${note.duration}
 ${note.markdown}
 `;
 
-        const uri = `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filepath)}&content=${encodeURIComponent(fullMd)}&overwrite=true&silent=true`;
+        const chunkSize = 2500;
+        const chunks = [];
+        for (let i = 0; i < fullMd.length; i += chunkSize) {
+            chunks.push(fullMd.substring(i, i + chunkSize));
+        }
+
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
             if (tabs[0]) {
                 chrome.scripting.executeScript({
                     target: { tabId: tabs[0].id },
-                    func: (url) => {
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.style.display = 'none';
-                        document.body.appendChild(a);
-                        a.click();
-                        setTimeout(() => a.remove(), 500);
+                    func: (chunks, vaultName, filepath) => {
+                        let i = 0;
+                        function sendNextChunk() {
+                            if (i >= chunks.length) return;
+                            const isFirst = (i === 0);
+                            const chunk = chunks[i];
+                            
+                            const action = isFirst ? 'overwrite=true' : 'append=true';
+                            const uri = `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filepath)}&content=${encodeURIComponent(chunk)}&${action}&silent=true`;
+                            
+                            const a = document.createElement('a');
+                            a.href = uri;
+                            a.style.display = 'none';
+                            document.body.appendChild(a);
+                            a.click();
+                            setTimeout(() => a.remove(), 100);
+                            
+                            i++;
+                            setTimeout(sendNextChunk, 600);
+                        }
+                        sendNextChunk();
                     },
-                    args: [uri]
+                    args: [chunks, vaultName, filepath]
                 });
             }
         });

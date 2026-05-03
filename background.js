@@ -169,7 +169,7 @@ async function generateNotes(videoData, tabId) {
   if (detailLevel === "Concise") {
       detailInstruction = "CONCISE MODE: Summarize the content efficiently. Cover all main ideas using short, concise bullet points. You MUST start the notes with a high-level Mermaid.js flowchart summarizing the core concept. Keep textual explanations brief.";
   } else if (detailLevel === "Comprehensive") {
-      detailInstruction = "COMPREHENSIVE MODE: CRITICAL: DO NOT SUMMARIZE. You MUST mention EVERY SINGLE POINT, argument, example, and fact. Absolutely no transcript detail, visual, or spoken word should be missed. You MUST proactively and extensively generate Mermaid.js diagrams throughout the text to visually represent any complex processes, architectures, or timelines mentioned.";
+      detailInstruction = "COMPREHENSIVE MODE: THIS IS AN ABSOLUTE DIRECTIVE. DO NOT SUMMARIZE. You MUST write at extreme length. Expand on every single concept, argument, and fact like a massive, highly-detailed textbook chapter. You MUST capture every single micro-detail, formula, and spoken concept from the transcript, BUT YOU MUST FULLY TRANSLATE IT into the target language. NEVER quote raw un-translated text. The final output should be exhaustively long and detailed. You MUST proactively generate MULTIPLE detailed flowcharts (3 to 5 diagrams) throughout the text.";
   } else {
       detailInstruction = "STANDARD MODE: Capture all key points and concepts comprehensively but without overwhelming verbosity. You MUST include SOME Mermaid.js flowcharts throughout the text to explain key processes clearly.";
   }
@@ -180,12 +180,24 @@ Instead of using a rigid template, generate well-structured markdown notes that 
 
 UNIVERSAL RULES (Must be applied in ALL modes):
 1. **Key Terms Glossary:** Near the beginning of the notes, provide a "Key Terms Glossary". Extract the core technical terms mentioned in the video and define them strictly in the exact context of the video's content. Define them EXACTLY as the speaker defined them. Do not use outside dictionary definitions.
-2. **Flashcards:** Near the end of your notes, provide a "Flashcards" section. Generate 3 to 5 critical spaced-repetition questions based STRICTLY on the video content. DO NOT put the flashcards in a code block. Format each flashcard on a single line exactly like this: Question text here :: Answer text here. Do not explicitly write the words "Question" or "Answer", just write the actual question and answer separated by "::".
-3. **Summary Flowchart:** At the very end of the notes, you MUST provide a final "Summary Flowchart" using Mermaid.js that maps out the entire video's structure and main takeaways.
+2. **Flashcards:** Near the end of your notes, provide a "Flashcards" section. Generate 3 to 5 critical spaced-repetition questions based STRICTLY on the video content. DO NOT put the flashcards in a code block. DO NOT use numbered lists. You MUST use standard markdown bullet points. Format each flashcard strictly on ONE SINGLE LINE exactly like this:
+- Question text here :: Answer text here
+Never use line breaks inside a flashcard. Never write "Question:" or "Answer:".
+3. **Summary Flowchart:** At the very end of the notes, you MUST provide a highly detailed final "Summary Flowchart" using Mermaid.js. Do NOT just list 4 or 5 basic boxes. The flowchart MUST map out the entire video's structure, including deep sub-topics, key formulas, and main takeaways in a complex, multi-layered graph.
 
-CRITICAL MATH FORMATTING: You MUST format ALL mathematical equations, variables, and formulas using Obsidian's native LaTeX dollar-sign syntax. For inline math, you MUST wrap the equation in single dollar signs (Example: $y^2 = 4ax$ or $P(at^2, 2at)$). For block math, you MUST wrap the equation in double dollar signs on their own lines (Example: \n$$\ny^2 = 4ax\n$$\n). NEVER use parentheses like (y^2=4ax), brackets like [y^2=4ax], or slashed brackets like \\[ \\] to enclose math. If it is math, it MUST be wrapped in dollar signs.
-CRITICAL MERMAID: When generating Mermaid diagrams, you MUST wrap all node labels in double quotes to prevent syntax errors with parentheses or special characters (e.g., use A["Label (Info)"] instead of A[Label (Info)]). You MUST ensure every Mermaid diagram starts with \`\`\`mermaid and explicitly ends with \`\`\` on its own line. Do not forget to close the code block.
-CRITICAL LANGUAGE: You MUST generate the ENTIRE output strictly in ${language}. Do not output any other language unless it is a specific code snippet.`;
+CRITICAL MATH FORMATTING (ZERO TOLERANCE):
+1. YOU MUST USE ONLY DOLLAR SIGNS FOR MATH.
+2. INLINE MATH: Must be wrapped tightly in single dollar signs with NO SPACES inside the dollar signs. (CORRECT: $y^2=4ax$ | INCORRECT: $ y^2=4ax $).
+3. BLOCK MATH: Must be wrapped tightly in double dollar signs on their own lines. (CORRECT: $$\ny^2=4ax\n$$). You MUST NEVER output raw LaTeX without wrapping it in dollar signs.
+4. BANNED SYNTAX: You are explicitly FORBIDDEN from using \\( \\), \\[ \\], ( ), or [ ] to wrap math. NEVER write equations like (y^2=4ax) or (a \cos \theta). Coordinate points MUST be completely inside the dollar signs: $(a \\cos \\theta, b \\sin \\theta)$.
+
+CRITICAL MERMAID FORMATTING: 1. Wrap ALL node text labels inside double quotes (Example: A["Text"]). 2. Every diagram MUST start with \`\`\`mermaid and end with \`\`\` on its own line. 3. NEVER write the word "Mermaid" in the text.
+
+CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE): 
+1. The selected language is: ${language}.
+2. You MUST dynamically translate the ENTIRE transcript into ${language}.
+3. BANNED BEHAVIOR: NEVER quote the original transcript verbatim if it is not in ${language} (e.g., do NOT output Hindi sentences). Translate absolutely everything.
+4. The ENTIRE output must be exclusively in ${language} (except programming code).`;
   
   const userContent = `Video Title: ${videoData.title}\nPlatform: ${videoData.platform}\nCurrent Timestamp: ${videoData.currentTimestamp}\n\nTranscript:\n${videoData.transcript}\n\nVisual Descriptions (Screenshots/Snips):\n${(videoData.screenshotDescriptions || []).join('\\n')}\n`;
 
@@ -409,25 +421,47 @@ duration: ${note.duration}
 
 > **Platform**: ${note.platform} | **Captured**: ${note.createdAt} | **Duration**: ${note.duration}
 
-        ${note.markdown}
+${note.markdown}
 `;
 
-    const uri = `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filepath)}&content=${encodeURIComponent(fullMd)}&overwrite=true&silent=true`;
-    
-    // Inject a hidden link into the active tab to launch Obsidian without a blank tab
+    // Windows URL length limits prevent sending massive notes in a single URI.
+    // We must chunk the markdown and append it sequentially.
+    const chunkSize = 2500;
+    const chunks = [];
+    for (let i = 0; i < fullMd.length; i += chunkSize) {
+        chunks.push(fullMd.substring(i, i + chunkSize));
+    }
+
+    // Execute chunking sequentially in the active tab to prevent overwhelming the protocol handler
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
         if (tabs[0]) {
             chrome.scripting.executeScript({
                 target: { tabId: tabs[0].id },
-                func: (url) => {
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.style.display = 'none';
-                    document.body.appendChild(a);
-                    a.click();
-                    setTimeout(() => a.remove(), 500);
+                func: (chunks, vaultName, filepath) => {
+                    let i = 0;
+                    function sendNextChunk() {
+                        if (i >= chunks.length) return;
+                        const isFirst = (i === 0);
+                        const chunk = chunks[i];
+                        
+                        // First chunk overwrites/creates the file, subsequent chunks append to it
+                        const action = isFirst ? 'overwrite=true' : 'append=true';
+                        const uri = `obsidian://new?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filepath)}&content=${encodeURIComponent(chunk)}&${action}&silent=true`;
+                        
+                        const a = document.createElement('a');
+                        a.href = uri;
+                        a.style.display = 'none';
+                        document.body.appendChild(a);
+                        a.click();
+                        setTimeout(() => a.remove(), 100);
+                        
+                        i++;
+                        // Delay 600ms between chunks so Obsidian has time to write to the file
+                        setTimeout(sendNextChunk, 600);
+                    }
+                    sendNextChunk();
                 },
-                args: [uri]
+                args: [chunks, vaultName, filepath]
             });
         }
     });
