@@ -753,6 +753,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
             chrome.runtime.sendMessage({ type: 'GENERATE_NOTES', videoData: meta });
             showToast('Generating notes...');
         });
+    } else if (msg.type === 'STREAM_STATUS') {
+        showToast(msg.text);
     } else if (msg.type === 'TOGGLE_SIDEBAR') {
         toggleSidebar();
     } else if (msg.type === 'TOGGLE_FOCUS') {

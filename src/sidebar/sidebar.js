@@ -263,10 +263,20 @@ duration: ${note.duration}
 ${note.markdown}
 `;
 
-        const chunkSize = 2500;
+        const chunkSize = 1800;
         const chunks = [];
-        for (let i = 0; i < fullMd.length; i += chunkSize) {
-            chunks.push(fullMd.substring(i, i + chunkSize));
+        let startIndex = 0;
+        while (startIndex < fullMd.length) {
+            let endIndex = startIndex + chunkSize;
+            if (endIndex < fullMd.length) {
+                let safeBoundary = fullMd.lastIndexOf('\n\n', endIndex);
+                if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf('\n', endIndex);
+                if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf('. ', endIndex);
+                if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf(' ', endIndex);
+                if (safeBoundary > startIndex) endIndex = safeBoundary;
+            }
+            chunks.push(fullMd.substring(startIndex, endIndex));
+            startIndex = endIndex;
         }
 
         chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {

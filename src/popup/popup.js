@@ -154,6 +154,8 @@ chrome.runtime.onMessage.addListener((msg) => {
             // Switch to notes tab
             document.querySelector('[data-target="tab-notes"]').click();
         }, 1000);
+    } else if (msg.type === 'STREAM_STATUS') {
+        document.getElementById('progressText').innerText = msg.text;
     } else if (msg.type === 'STREAM_ERROR') {
         const errDisp = document.getElementById('errorDisplay');
         errDisp.innerText = 'Error: ' + msg.error;

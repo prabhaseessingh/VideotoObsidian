@@ -56,8 +56,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true; // Keep channel open for async response
   } else if (message.type === 'GENERATE_NOTES') {
     generateNotes(message.videoData, sender.tab.id).catch(e => {
-      chrome.tabs.sendMessage(sender.tab.id, { type: 'STREAM_ERROR', error: e.message }).catch(()=>console.error(e));
-      chrome.runtime.sendMessage({ type: 'STREAM_ERROR', error: e.message }).catch(()=>console.error(e));
+      console.warn('Note generation failed:', e.message);
+      // No receiver (popup/sidebar closed) is expected; don't surface it as an extension error.
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'STREAM_ERROR', error: e.message }).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'STREAM_ERROR', error: e.message }).catch(() => {});
     });
     return true;
   } else if (message.type === 'OPEN_OPTIONS') {
@@ -151,9 +153,69 @@ async function pruneStorage() {
   });
 }
 
+// -- Retry on transient provider errors (overload / rate limit) --
+const GEMINI_PRIMARY_MODEL = 'gemini-3.8-flash';
+const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
+const RETRY_DELAYS_MS = [2000, 4000, 8000];
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+function notifyStatus(tabId, text) {
+  console.info('[VideotoObsidian]', text);
+  chrome.runtime.sendMessage({ type: 'STREAM_STATUS', text }).catch(() => {});
+  if (tabId) chrome.tabs.sendMessage(tabId, { type: 'STREAM_STATUS', text }).catch(() => {});
+}
+
+// Calls doFetch, retrying with backoff on 429/5xx or network errors.
+// Returns the last response (which may still be an error); throws only if the final attempt has a network error.
+async function fetchWithRetry(doFetch, label, tabId) {
+  for (let attempt = 0; ; attempt++) {
+    const isLast = attempt >= RETRY_DELAYS_MS.length;
+    let response = null;
+    try {
+      response = await doFetch();
+    } catch (e) {
+      if (isLast) throw e;
+    }
+    if (response && (!RETRYABLE_STATUS.has(response.status) || isLast)) return response;
+
+    let delay = RETRY_DELAYS_MS[attempt];
+    const retryAfter = response ? Number(response.headers.get('retry-after')) : 0;
+    if (retryAfter > 0) delay = Math.min(retryAfter * 1000, 30000);
+    const reason = response ? `error ${response.status}` : 'network error';
+    notifyStatus(tabId, `${label} is busy (${reason}). Retrying in ${Math.round(delay / 1000)}s (attempt ${attempt + 2} of ${RETRY_DELAYS_MS.length + 1})...`);
+    await sleep(delay);
+  }
+}
+
+// Asks Gemini which text models this key can use, and returns up to two alternatives
+// to the primary model: Flash models first, newest version first.
+async function listGeminiFallbackModels(apiKey, exclude) {
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000&key=${apiKey}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const version = (name) => parseFloat((name.match(/^gemini-([\d.]+)/) || [])[1]) || 0;
+    return (data.models || [])
+      .filter(m => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map(m => m.name.replace(/^models\//, ''))
+      .filter(name => name !== exclude
+        && /^gemini-[\d.]+-(flash|pro)/.test(name)
+        && !/(preview|exp|image|tts|audio|live|embedding|thinking)/.test(name))
+      .sort((a, b) => {
+        const aFlash = a.includes('flash') ? 0 : 1;
+        const bFlash = b.includes('flash') ? 0 : 1;
+        return aFlash - bFlash || version(b) - version(a);
+      })
+      .slice(0, 2);
+  } catch (_) {
+    return [];
+  }
+}
+
 async function generateNotes(videoData, tabId) {
   const syncStorage = await chrome.storage.sync.get(['apiKey', 'aiProvider', 'customEndpoint', 'customModel', 'ollamaModel', 'noteLanguage', 'noteDetailLevel']);
-  const apiKey = syncStorage.apiKey;
+  const apiKey = (syncStorage.apiKey || '').trim();
   const aiProvider = syncStorage.aiProvider || 'Gemini';
   const customEndpoint = syncStorage.customEndpoint;
   const customModel = syncStorage.customModel;
@@ -190,8 +252,9 @@ CRITICAL MATH FORMATTING (ZERO TOLERANCE):
 2. INLINE MATH: Must be wrapped tightly in single dollar signs with NO SPACES inside the dollar signs. (CORRECT: $y^2=4ax$ | INCORRECT: $ y^2=4ax $).
 3. BLOCK MATH: Must be wrapped tightly in double dollar signs on their own lines. (CORRECT: $$\ny^2=4ax\n$$). You MUST NEVER output raw LaTeX without wrapping it in dollar signs.
 4. BANNED SYNTAX: You are explicitly FORBIDDEN from using \\( \\), \\[ \\], ( ), or [ ] to wrap math. NEVER write equations like (y^2=4ax) or (a \cos \theta). Coordinate points MUST be completely inside the dollar signs: $(a \\cos \\theta, b \\sin \\theta)$.
+5. DIGITAL LOGIC NOTATION: When writing Boolean algebra or digital logic equations, you MUST use Engineering notation (+, \\cdot, \\overline{}) instead of formal logic symbols (\\lor, \\land, \\lnot, ∨, ∧, ¬). For example, use $A + B$ for OR, $A \\cdot B$ for AND, and $\\overline{A}$ for NOT. NEVER use ∧, ∨, or ¬.
 
-CRITICAL MERMAID FORMATTING: 1. Wrap ALL node text labels inside double quotes (Example: A["Text"]). 2. Every diagram MUST start with \`\`\`mermaid and end with \`\`\` on its own line. 3. NEVER write the word "Mermaid" in the text.
+CRITICAL MERMAID FORMATTING: 1. You MUST strictly use the syntax NodeID["Label Text"] for nodes. The square brackets [ and ] are MANDATORY. 2. You MUST NOT use nested double quotes inside the label text. If you need quotes inside the label, use single quotes ('). 3. Every diagram MUST start with \`\`\`mermaid and end with \`\`\` on its own line. 4. NEVER write the word "Mermaid" in the text.
 
 CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE): 
 1. The selected language is: ${language}.
@@ -204,7 +267,7 @@ CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE):
   let response;
   
   if (aiProvider === 'Gemini') {
-    response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=${apiKey}`, {
+    const geminiRequest = (model) => () => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -212,25 +275,41 @@ CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE):
         contents: [{ role: "user", parts: [{ text: userContent }] }]
       })
     });
+    response = await fetchWithRetry(geminiRequest(GEMINI_PRIMARY_MODEL), 'Gemini', tabId);
+
+    // Still overloaded / rate-limited after retries: try other Gemini models this key can use.
+    if (RETRYABLE_STATUS.has(response.status)) {
+      const fallbackModels = await listGeminiFallbackModels(apiKey, GEMINI_PRIMARY_MODEL);
+      for (const model of fallbackModels) {
+        notifyStatus(tabId, `${GEMINI_PRIMARY_MODEL} is still busy. Trying ${model}...`);
+        const fallbackResponse = await geminiRequest(model)().catch(() => null);
+        if (fallbackResponse && fallbackResponse.ok) {
+          response = fallbackResponse;
+          break;
+        }
+      }
+    }
   } else if (aiProvider === 'Anthropic') {
-    response = await fetch('https://api.anthropic.com/v1/messages', {
+    response = await fetchWithRetry(() => fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
-        'anthropic-dangerous-direct-browser-access': 'true'
+        'anthropic-dangerous-direct-browser-access': 'true',
+        'anthropic-beta': 'server-side-fallback-2026-07-01'
       },
       body: JSON.stringify({
-        model: 'claude-3-5-sonnet-20241022',
-        max_tokens: 4000,
+        model: 'claude-opus-5-5',
+        max_tokens: 64000,
+        fallbacks: 'default',
         system: systemPrompt,
         stream: true,
         messages: [{ role: 'user', content: userContent }]
       })
-    });
+    }), 'Anthropic', tabId);
   } else if (aiProvider === 'OpenAI') {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
+    response = await fetchWithRetry(() => fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -244,9 +323,9 @@ CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE):
           { role: 'user', content: userContent }
         ]
       })
-    });
+    }), 'OpenAI', tabId);
   } else if (aiProvider === 'Ollama') {
-    response = await fetch('https://ollama.com/api/chat', {
+    response = await fetchWithRetry(() => fetch('https://ollama.com/api/chat', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -260,12 +339,12 @@ CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE):
           { role: 'user', content: userContent }
         ]
       })
-    });
+    }), 'Ollama', tabId);
   } else if (aiProvider === 'Custom') {
     let endpoint = customEndpoint ? customEndpoint.trim() : '';
     if (!endpoint) throw new Error('Custom endpoint URL is missing. Please set it in options.');
     if (!endpoint.startsWith('http')) endpoint = 'http://' + endpoint;
-    response = await fetch(endpoint, {
+    response = await fetchWithRetry(() => fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -279,12 +358,27 @@ CRITICAL LANGUAGE REQUIREMENT (ZERO TOLERANCE):
           { role: 'user', content: userContent }
         ]
       })
-    });
+    }), 'Custom', tabId);
   }
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`API Error: ${response.status} - ${errorText}`);
+    let detail = errorText;
+    try {
+      const parsed = JSON.parse(errorText);
+      const err = Array.isArray(parsed) ? parsed[0]?.error : parsed.error;
+      detail = (err && (err.message || err)) || errorText;
+    } catch (_) { /* not JSON */ }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(`${aiProvider} rejected the API key (${response.status}: ${detail}). Check that the key belongs to ${aiProvider} and is still active, then re-enter it in Options.`);
+    }
+    if (response.status === 429) {
+      throw new Error(`${aiProvider} rate limit or quota reached, even after retrying (${detail}). Wait a few minutes, or check your plan's usage limits.`);
+    }
+    if (RETRYABLE_STATUS.has(response.status)) {
+      throw new Error(`${aiProvider} is overloaded right now (${response.status}), even after retrying. This is on the provider's side; please try again in a few minutes.`);
+    }
+    throw new Error(`${aiProvider} API error ${response.status}: ${detail}`);
   }
 
   const reader = response.body.getReader();
@@ -426,10 +520,20 @@ ${note.markdown}
 
     // Windows URL length limits prevent sending massive notes in a single URI.
     // We must chunk the markdown and append it sequentially.
-    const chunkSize = 2500;
+    const chunkSize = 1800; // Safer limit
     const chunks = [];
-    for (let i = 0; i < fullMd.length; i += chunkSize) {
-        chunks.push(fullMd.substring(i, i + chunkSize));
+    let startIndex = 0;
+    while (startIndex < fullMd.length) {
+        let endIndex = startIndex + chunkSize;
+        if (endIndex < fullMd.length) {
+            let safeBoundary = fullMd.lastIndexOf('\n\n', endIndex);
+            if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf('\n', endIndex);
+            if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf('. ', endIndex);
+            if (safeBoundary <= startIndex) safeBoundary = fullMd.lastIndexOf(' ', endIndex);
+            if (safeBoundary > startIndex) endIndex = safeBoundary;
+        }
+        chunks.push(fullMd.substring(startIndex, endIndex));
+        startIndex = endIndex;
     }
 
     // Execute chunking sequentially in the active tab to prevent overwhelming the protocol handler

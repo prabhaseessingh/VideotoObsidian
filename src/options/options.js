@@ -145,7 +145,10 @@ document.addEventListener('DOMContentLoaded', () => {
     // Auto-save logic for inputs
     const saveSync = (data) => chrome.storage.sync.set(data);
 
-    apiKey.addEventListener('change', () => saveSync({ apiKey: apiKey.value }));
+    apiKey.addEventListener('change', () => {
+        apiKey.value = apiKey.value.trim();
+        saveSync({ apiKey: apiKey.value });
+    });
     aiProvider.addEventListener('change', () => {
         saveSync({ aiProvider: aiProvider.value });
         customSettings.style.display = aiProvider.value === 'Custom' ? 'block' : 'none';
@@ -231,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             let response;
             if (aiProvider.value === 'Gemini') {
-                response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey.value}`, {
+                response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${apiKey.value}`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ contents: [{ parts: [{ text: 'Ping' }] }] })
@@ -246,7 +249,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         'anthropic-dangerous-direct-browser-access': 'true'
                     },
                     body: JSON.stringify({
-                        model: 'claude-3-haiku-20240307',
+                        model: 'claude-opus-5-5',
                         max_tokens: 10,
                         messages: [{ role: 'user', content: 'Ping' }]
                     })
@@ -307,7 +310,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 } catch (parseError) {
                     errMsg = errText ? errText.substring(0, 100) : response.statusText;
                 }
-                apiStatus.innerHTML = `<span style="color:var(--accent-danger); display:flex; align-items:center; gap:6px;"><svg class="icon" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg> Error ${response.status}: ${errMsg}</span>`;
+                if (response.status === 503 || response.status === 429) {
+                    // The key and model were accepted; the provider is just busy or rate-limiting.
+                    const why = response.status === 503
+                        ? 'the provider is overloaded right now'
+                        : 'you have hit a rate limit or quota';
+                    apiStatus.innerHTML = `<span style="color:#f5a623; display:flex; align-items:center; gap:6px;"><svg class="icon" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg> Key accepted, but ${why} (${response.status}). Note generation retries automatically. Details: ${errMsg}</span>`;
+                } else {
+                    apiStatus.innerHTML = `<span style="color:var(--accent-danger); display:flex; align-items:center; gap:6px;"><svg class="icon" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg> Error ${response.status}: ${errMsg}</span>`;
+                }
             }
         } catch (e) {
             apiStatus.innerHTML = `<span style="color:var(--accent-danger); display:flex; align-items:center; gap:6px;"><svg class="icon" viewBox="0 0 24 24" stroke="currentColor"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg> Error: ${e.message}</span>`;
