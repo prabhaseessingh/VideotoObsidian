@@ -132,9 +132,89 @@ async function getYouTubeTranscriptAsync() {
     return null;
 }
 
+// -- YouTube transcript panel --
+// YouTube's caption links usually come back empty, so the transcript is read from its own panel.
+const TRANSCRIPT_SEGMENTS = 'ytd-transcript-segment-renderer, transcript-segment-view-model';
+const TRANSCRIPT_BUTTON = 'ytd-video-description-transcript-section-renderer button';
+const OPEN_PANEL = 'ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]';
+
+// After switching videos, the previous video's transcript stays on the page for a moment. Remember it, so it is never read as the new one.
+let previousSegment = null;
+document.addEventListener('yt-navigate-start', () => {
+    const element = document.querySelector(TRANSCRIPT_SEGMENTS);
+    previousSegment = element && { element, text: element.textContent };
+});
+const previousTranscriptShown = () => !!previousSegment && previousSegment.element.isConnected && previousSegment.element.textContent === previousSegment.text;
+
+const getYouTubeVideoId = () => new URLSearchParams(window.location.search).get('v');
+
+function readTranscriptSegments() {
+    return Array.from(document.querySelectorAll(TRANSCRIPT_SEGMENTS)).map(segment => {
+        const time = segment.querySelector('.segment-timestamp, .ytwTranscriptSegmentViewModelTimestamp');
+        const text = segment.querySelector('.segment-text, [role="text"]');
+        return text ? `${time ? time.textContent.trim() + ' ' : ''}${text.textContent.trim()}` : segment.textContent.trim();
+    }).filter(line => line);
+}
+
+async function readTranscriptPanel(videoId) {
+    const started = Date.now();
+    let lastClick = 0;
+    let lastCount = 0;
+    let lines = [];
+
+    while (Date.now() - started < 15000 && getYouTubeVideoId() === videoId) {
+        const ready = document.querySelector(`ytd-watch-flexy[video-id="${CSS.escape(videoId)}"]`);
+        if (ready) {
+            const found = previousTranscriptShown() ? [] : readTranscriptSegments();
+            // The same count twice means the list has finished loading.
+            if (found.length > 0 && found.length === lastCount) {
+                lines = found;
+                break;
+            }
+            lastCount = found.length;
+
+            const button = document.querySelector(TRANSCRIPT_BUTTON);
+            if (!button && Date.now() - started > 6000) break; // this video has no transcript
+            // YouTube ignores clicks until it has finished loading, so try again until the transcript appears.
+            if (button && !found.length && Date.now() - lastClick > 1500) {
+                button.click();
+                lastClick = Date.now();
+            }
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+    }
+
+    // Close the panel again, but only if it was opened here.
+    if (lastClick) document.querySelector(TRANSCRIPT_SEGMENTS)?.closest(OPEN_PANEL)?.querySelector('#visibility-button button')?.click();
+    return lines.join('\n') || null;
+}
+
+// The popup, sidebar and hotkeys can all ask at once: they share one read per video.
+const transcriptReads = new Map();
+function getYouTubeTranscript() {
+    const videoId = getYouTubeVideoId();
+    if (!videoId) return Promise.resolve(null);
+    if (!transcriptReads.has(videoId)) {
+        const read = readTranscriptPanel(videoId).then(text => text || (getYouTubeVideoId() === videoId ? getYouTubeTranscriptAsync() : null));
+        transcriptReads.set(videoId, read);
+        read.then(text => { if (!text) transcriptReads.delete(videoId); }, () => transcriptReads.delete(videoId));
+    }
+    return transcriptReads.get(videoId);
+}
+
+function getVideoTitle() {
+    const selectors = {
+        YouTube: 'h1.ytd-video-primary-info-renderer, h1.ytd-watch-metadata',
+        Udemy: '.ud-heading-xl',
+        Coursera: '.rc-VideoName'
+    };
+    const selector = selectors[getPlatform()];
+    const titleEl = selector && document.querySelector(selector);
+    return titleEl ? titleEl.innerText : document.title;
+}
+
 async function extractMetadataAsync() {
     const platform = getPlatform();
-    let title = document.title;
     let transcript = "";
     const video = getVideoElement();
     const currentTimestamp = video ? formatTime(video.currentTime) : "00:00:00";
@@ -142,105 +222,13 @@ async function extractMetadataAsync() {
 
     try {
         if (platform === 'YouTube') {
-            const titleEl = document.querySelector('h1.ytd-video-primary-info-renderer') || document.querySelector('h1.ytd-watch-metadata');
-            if (titleEl) title = titleEl.innerText;
-            
-            // Try robust API fetch first
-            transcript = await getYouTubeTranscriptAsync();
-            
-            // Fallback to DOM Puppeteering if API fails
-            if (!transcript) {
-                transcript = await new Promise((resolve) => {
-                    const getTranscriptText = () => {
-                        // find transcript panel
-                        const panels = Array.from(document.querySelectorAll('ytd-engagement-panel-section-list-renderer'));
-                        const transcriptPanel = panels.find(p => p.getAttribute('target-id') && p.getAttribute('target-id').toLowerCase().includes('transcript'));
-                        
-                        if (transcriptPanel) {
-                            const container = transcriptPanel.querySelector('#segments-container') || transcriptPanel;
-                            
-                            // try reading structured segments
-                            const textElements = Array.from(container.querySelectorAll('yt-formatted-string, .segment-text, [class*="transcript-segment"]'));
-                            if (textElements.length > 5) {
-                                return textElements.map(el => el.textContent.trim()).filter(t => t).join('\n');
-                            }
-                            // fallback to innertext
-                            const rawText = (container.innerText || container.textContent || "").trim();
-                            if (rawText.length > 100) return rawText;
-                        }
-
-                        // fallback: broad dom search
-                        const allContainers = document.querySelectorAll('[id*="transcript"], [class*="transcript"], #segments-container');
-                        for (let c of allContainers) {
-                            const rawText = (c.innerText || "").trim();
-                            if (rawText.length > 150 && /0:0[0-9]/.test(rawText)) {
-                                return rawText;
-                            }
-                        }
-                        
-                        return null;
-                    };
-
-                    let existingText = getTranscriptText();
-                    if (existingText) {
-                        resolve(existingText);
-                        return;
-                    }
-
-                    // force open transcript panel
-                    const expandBtn = document.querySelector('tp-yt-paper-button#expand');
-                    if (expandBtn) expandBtn.click();
-
-                    setTimeout(() => {
-                        const allClickables = Array.from(document.querySelectorAll('button, yt-chip-cloud-chip-renderer, .yt-spec-button-shape-next, yt-formatted-string, div[role="button"]'));
-                        const transcriptBtns = allClickables.filter(b => {
-                            const t = (b.textContent || "").trim().toLowerCase();
-                            return t === 'transcript' || t === 'show transcript';
-                        });
-
-                        for (let btn of transcriptBtns) {
-                            if (!btn.closest('ytd-engagement-panel-section-list-renderer')) {
-                                btn.click();
-                                const children = btn.querySelectorAll('*');
-                                children.forEach(c => c.click && c.click());
-                            }
-                        }
-
-                        // poll for transcript loading
-                        let checkCount = 0;
-                        const interval = setInterval(() => {
-                            let text = getTranscriptText();
-                            if (text) {
-                                clearInterval(interval);
-                                // Clean up UI by closing panel and collapsing description
-                                const closeBtn = document.querySelector('ytd-engagement-panel-title-header-renderer button');
-                                if (closeBtn) closeBtn.click();
-                                const collapseBtn = document.querySelector('tp-yt-paper-button#collapse');
-                                if (collapseBtn) collapseBtn.click();
-                                resolve(text);
-                            }
-                            if (++checkCount > 300) { // 30 second timeout for the absolute longest videos
-                                clearInterval(interval);
-                                resolve(null);
-                            }
-                        }, 100);
-                    }, 400); // Give DOM time to expand description and render chips
-                });
-
-                if (transcript) {
-                    showToast('Transcript captured automatically!', 'success');
-                } else {
-                    showToast('No transcript found.', 'error');
-                }
-            }
+            transcript = await getYouTubeTranscript();
+            if (transcript) showToast('Transcript captured automatically!', 'success');
+            else showToast('No transcript found.', 'error');
         } else if (platform === 'Udemy') {
-            const titleEl = document.querySelector('.ud-heading-xl');
-            if (titleEl) title = titleEl.innerText;
             const subtitleContainer = document.querySelector('.captions-display--captions-container');
             if (subtitleContainer) transcript = subtitleContainer.innerText;
         } else if (platform === 'Coursera') {
-            const titleEl = document.querySelector('.rc-VideoName');
-            if (titleEl) title = titleEl.innerText;
             const transEl = document.querySelector('.rc-Transcript');
             if (transEl) transcript = transEl.innerText;
         }
@@ -256,7 +244,7 @@ async function extractMetadataAsync() {
     }
 
     return {
-        title,
+        title: getVideoTitle(),
         platform,
         url: window.location.href,
         transcript: transcript || "",
@@ -376,15 +364,24 @@ async function setupPlaybackTracking() {
 }
 
 // -- Clipboard Utilities --
+// Captures are stored as JPEG, but Chrome only accepts PNG images on the clipboard.
+async function toPngBlob(dataUrl) {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    canvas.getContext('2d').drawImage(img, 0, 0);
+    return new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('PNG conversion failed')), 'image/png');
+    });
+}
+
 async function copyImageToClipboard(dataUrl) {
     try {
-        const response = await fetch(dataUrl);
-        const blob = await response.blob();
-        await navigator.clipboard.write([
-            new ClipboardItem({
-                [blob.type]: blob
-            })
-        ]);
+        const blob = await toPngBlob(dataUrl);
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
         showToast('Image copied to clipboard! Paste it in Obsidian.', 'success');
     } catch (e) {
         console.error("Clipboard copy failed", e);
@@ -444,14 +441,13 @@ async function captureTimestampedScreenshot() {
                 const ts = video ? formatTime(video.currentTime) : "00:00:00";
                 const dataUrl = await getCanvasWithTimestamp(response.dataUrl, ts);
                 
-                const meta = await extractMetadataAsync();
                 const fileName = `screenshot_${ts.replace(/:/g, '-')}.png`;
                 
                 const item = {
                     timestamp: ts,
                     dataUrl: dataUrl,
                     fileName: fileName,
-                    videoTitle: meta.title,
+                    videoTitle: getVideoTitle(),
                     capturedAt: new Date().toISOString()
                 };
 
@@ -554,7 +550,7 @@ function startSnipCapture() {
                                 timestamp: ts,
                                 dataUrl: finalDataUrl,
                                 fileName: fileName,
-                                videoTitle: (await extractMetadataAsync()).title,
+                                videoTitle: getVideoTitle(),
                                 capturedAt: new Date().toISOString()
                             };
 
